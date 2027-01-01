@@ -347,6 +347,17 @@ class Window(W.QMainWindow):
         events = s.engine.events
         count = len(events)
         if not count:
+            if live:
+                if s.peak == 0:
+                    self.details.setText(
+                        "No input signal · Check microphone selection and Windows microphone access"
+                    )
+                elif s.engine.rms <= s.engine.gate:
+                    self.details.setText(
+                        "Below detection threshold · Move closer or increase Gain in Settings"
+                    )
+                else:
+                    self.details.setText("Signal received · Waiting for a stable pitch")
             return
         e = events[count - 1]
         self.note.setText(f"{e.note}{e.octave}   {e.persian_note_name}")

@@ -1,4 +1,4 @@
-from collections import deque
+from collections import Counter, deque
 
 import numpy as np
 from scipy.signal import correlate
@@ -82,6 +82,12 @@ class Engine:
         self.clock = 0
         self.attack: int | None = None
         self.last_attack = -settings.rate
+        self.diagnostics: Counter[str] = Counter()
+        self.minimum = min(
+            [settings.santur_min_hz, *(t.hz * 0.975 for t in profile.targets)]
+        )
+        self.stable_since = 0
+        self.anchor_hz = 0.0
         self.rms = 0.0
         self.noise = min(settings.floor, 0.0004) / 4
         self.gate = settings.floor
@@ -157,17 +163,19 @@ class Engine:
         transient = rms > max(gate, self.rms * s.rise) or (
             len(self.fluxes) > 3
             and flux > max(gate, 4 * np.median(self.fluxes))
-            and rms > self.rms * 1.12
+            and rms > self.rms * 1.05
         )
         self.fluxes.append(flux)
         if (
             active
             and (
                 transient
-                or (not s.santur_filter and not self.tracking and self.attack is None)
+                or (not self.tracking and self.attack is None and self.rms <= gate)
             )
             and self.clock - self.last_attack >= s.rate * s.refractory_ms / 1000
         ):
+            self.diagnostics["candidate_attacks"] += 1
+            self.anchor_hz = 0.0
             self.attack_peak = 0.0
             self.previous_end = self.last_sound
             self.attack = self.last_attack = self.clock
@@ -192,24 +200,37 @@ class Engine:
             return
         pitch = self.detector(self.tail, s.rate, s.low, s.high) if active else None
         if pitch is None:
+            self.diagnostics["unpitched_frames"] += 1
+            self.anchor_hz = 0.0
             self.pitches.clear()
             return
+        if s.santur_filter and pitch[0] < self.minimum:
+            self.diagnostics["below_santur_range_frames"] += 1
+            self.anchor_hz = 0.0
+            self.pitches.clear()
+            return
+        if not self.anchor_hz or abs(cents(pitch[0], self.anchor_hz)) > 14:
+            self.anchor_hz = pitch[0]
+            self.stable_since = self.clock
         self.pitches.append(pitch)
         if len(self.pitches) < self.required:
             return
         hz = float(np.median([p[0] for p in self.pitches]))
         if s.santur_filter:
-            # A hammer strike peaks early, then rings at a stable frequency.
+            # Slow decays and microphone gain control can hide the initial peak.
+            steady_ring = self.clock - self.stable_since >= 0.105 * s.rate
             if (
-                rms > 0.88 * self.attack_peak
-                or self.clock - self.attack < 0.075 * s.rate
-            ):
+                rms > 0.88 * self.attack_peak and not steady_ring
+            ) or self.clock - self.attack < 0.075 * s.rate:
+                self.diagnostics["waiting_for_ring_frames"] += 1
                 return
-            if min(p[1] for p in self.pitches) < 0.84:
+            if min(p[1] for p in self.pitches) < (0.79 if steady_ring else 0.84):
+                self.diagnostics["low_periodicity_frames"] += 1
                 return
         if any(
             abs(cents(p[0], hz)) > (12 if s.santur_filter else 35) for p in self.pitches
         ):
+            self.diagnostics["unstable_pitch_frames"] += 1
             return
         target, regions = match(hz, self.profile, s.reference, s.koron_cents)
         if self.events and self.events[-1].event_status == "provisional":

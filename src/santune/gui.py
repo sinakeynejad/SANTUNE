@@ -95,7 +95,10 @@ class Window(W.QMainWindow):
         self.listen = button(controls, "Listen", lambda: self.start())
         self.stop = button(controls, "Stop", self.stop_session)
         self.replay = button(controls, "Replay WAV", self.open_wav)
-        self.record = W.QCheckBox("Save WAV")
+        self.record = W.QCheckBox("Save audio (.wav)")
+        self.record.setToolTip(
+            "Select before Listen. Export session only saves measurements."
+        )
         controls.addWidget(self.record)
         self.note = W.QLabel("—")
         self.note.setStyleSheet("font-size:36px;color:#93dfce;font-weight:600")

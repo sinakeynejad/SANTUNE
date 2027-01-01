@@ -15,6 +15,7 @@ class Settings(Model):
     block: int = Field(512, ge=128, le=4096)
     gain: float = Field(1, gt=0, le=16)
     floor: float = Field(0.008, gt=0, lt=1)
+    auto_sensitivity: bool = True
     low: float = Field(65, ge=40)
     high: float = Field(2000, le=5000)
     reference: float = Field(440, ge=400, le=480)

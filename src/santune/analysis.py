@@ -79,7 +79,10 @@ class Engine:
         self.attack: int | None = None
         self.last_attack = -settings.rate
         self.rms = 0.0
-        self.noise = settings.floor / 4
+        self.noise = min(settings.floor, 0.0004) / 4
+        self.gate = settings.floor
+        self.tracking = False
+        self.quiet_samples = 0
         self.window = int(
             max(0.046 * settings.rate, 2.4 * settings.rate / settings.low)
         )
@@ -135,8 +138,16 @@ class Engine:
             else float(np.maximum(0, spec - self.previous_spectrum).sum())
         )
         self.previous_spectrum = spec
-        gate = max(s.floor, 3 * self.noise)
+        minimum = min(s.floor, 0.0004) if s.auto_sensitivity else s.floor
+        gate = max(minimum, 3 * self.noise)
+        self.gate = gate
         active = rms > gate
+        if active:
+            self.quiet_samples = 0
+        else:
+            self.quiet_samples += len(x)
+            if self.quiet_samples >= 0.04 * s.rate:
+                self.tracking = False
         transient = rms > max(gate, self.rms * s.rise) or (
             len(self.fluxes) > 3
             and flux > max(gate, 4 * np.median(self.fluxes))
@@ -145,7 +156,7 @@ class Engine:
         self.fluxes.append(flux)
         if (
             active
-            and transient
+            and (transient or (not self.tracking and self.attack is None))
             and self.clock - self.last_attack >= s.rate * s.refractory_ms / 1000
         ):
             self.previous_end = self.last_sound
@@ -161,8 +172,11 @@ class Engine:
         self.tail = np.concatenate((self.tail, x))[-self.window :]
         if self.attack is None or len(self.tail) < self.window:
             return
-        if self.clock - self.attack > 0.20 * s.rate:
+        if self.clock - self.attack > max(
+            0.35 * s.rate, self.window + (s.stable_frames + 1) * s.block
+        ):
             self.attack = None
+            self.tracking = False
             return
         pitch = self.detector(self.tail, s.rate, s.low, s.high) if active else None
         if pitch is None:
@@ -216,3 +230,4 @@ class Engine:
             )
         )
         self.attack = None
+        self.tracking = True

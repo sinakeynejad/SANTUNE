@@ -81,8 +81,14 @@ class Window(W.QMainWindow):
                 self.device.addItem(name, idx)
         except (OSError, RuntimeError) as exc:
             self.statusBar().showMessage(str(exc))
-        self.device.setCurrentIndex(
-            max(0, self.device.findText(self.prefs.value("device", "")))
+        saved = self.prefs.value("device", "")
+        index = self.device.findText(saved)
+        if index < 0 and saved:
+            index = self.device.findText(saved + " · ", Qt.MatchFlag.MatchStartsWith)
+        self.device.setCurrentIndex(max(0, index))
+        self.device.setMinimumContentsLength(22)
+        self.device.setSizeAdjustPolicy(
+            W.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
         controls.addWidget(self.device, 1)
 
@@ -159,6 +165,7 @@ class Window(W.QMainWindow):
                     "floor": "Noise threshold · RMS",
                     "rise": "Onset energy ratio",
                     "low": "Lowest pitch · Hz",
+                    "wasapi_exclusive": "WASAPI exclusive (Windows only)",
                     "high": "Highest pitch · Hz",
                     "reference": "Chromatic A4 · Hz",
                     "tolerance": "Rhythm tolerance · fraction",
@@ -344,6 +351,10 @@ class Window(W.QMainWindow):
             f"Input {20 * np.log10(max(s.peak, 1e-6)):.0f} dBFS   "
             + ("CLIPPING" if s.peak >= 0.99 else "")
         )
+        if s.silent_samples >= s.engine.s.rate:
+            self.level.setText(
+                "Near-zero audio · If you are playing, check the microphone and disable voice noise suppression."
+            )
         x = s.latest
         self.curves[0].setData(x)
         self.curves[1].setData(

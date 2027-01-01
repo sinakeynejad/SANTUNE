@@ -108,3 +108,16 @@ def test_low_pitch_filter_and_slow_ringing():
         else:
             assert len(engine.events) == 1
             assert abs(cents(engine.events[0].frequency_hz, freq)) < 10
+
+
+def test_low_voice_glide_and_short_vowel():
+    t = np.arange(14400) / 48000
+    for phase, envelope in [
+        (2 * np.pi * (128 * t + 64 * t * t), np.exp(-3 * t)),
+        (2 * np.pi * 146 * t, np.exp(-6 * t) * (t < 0.105)),
+    ]:
+        engine = Engine(Settings(), Profile())
+        x = 0.2 * np.sin(phase) * envelope
+        for i in range(0, len(x), 512):
+            engine.feed(x[i : i + 512])
+        assert not engine.events

@@ -38,3 +38,27 @@ def test_callback_overflow():
     for _ in range(35):
         session.callback(x, 512, None, False)
     assert session.queue.qsize() == 32 and session.overflows == 3
+
+
+def test_capture_diagnostics_and_exclusive_mode(monkeypatch):
+    import pytest
+
+    from santune.session import input_options, sd
+
+    session = Session(Settings(), Profile())
+    for _ in range(100):
+        session.consume(np.zeros(512), None)
+    session.consume(np.ones(512) * 0.1, None)
+    assert session.longest_silence == 51200
+    assert session.silent_samples == 0
+    assert input_options(None, Settings()) == {"channels": 1}
+    settings = Settings(wasapi_exclusive=True)
+    monkeypatch.setattr(
+        sd, "query_devices", lambda *args: {"hostapi": 1, "max_input_channels": 2}
+    )
+    monkeypatch.setattr(sd, "query_hostapis", lambda idx: {"name": "MME"})
+    with pytest.raises(ValueError, match="WASAPI"):
+        input_options(1, settings)
+    monkeypatch.setattr(sd, "query_hostapis", lambda idx: {"name": "Windows WASAPI"})
+    monkeypatch.setattr(sd, "WasapiSettings", lambda exclusive: exclusive)
+    assert input_options(1, settings) == {"channels": 2, "extra_settings": True}

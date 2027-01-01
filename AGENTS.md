@@ -1,0 +1,2 @@
+# Repository instructions
+Use Python 3.12 and uv. Keep Qt out of domain and DSP modules. Analyze numbered samples in a worker and keep the input callback bounded. Match pitches against the active profile and preserve ambiguous regions. Never invent measurements. Run pytest, Ruff checks and mypy before integration. Use focused Conventional Commits on feature branches and merge checked changes into develop. Distinguish synthetic evidence from hardware validation in reports.

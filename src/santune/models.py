@@ -16,6 +16,7 @@ class Settings(Model):
     gain: float = Field(1, gt=0, le=16)
     floor: float = Field(0.008, gt=0, lt=1)
     santur_filter: bool = True
+    santur_min_hz: float = Field(145, ge=0, le=500)
     koron_cents: float = Field(50, ge=20, le=80)
     auto_sensitivity: bool = True
     low: float = Field(65, ge=40)

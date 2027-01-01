@@ -93,3 +93,18 @@ def test_noise_and_ambiguity():
     assert match(321, profile, 440) == (target, ["white", "yellow"])
     with pytest.raises(ValueError):
         Settings(low=600, high=500)
+
+
+def test_low_pitch_filter_and_slow_ringing():
+    t = np.arange(24000) / 48000
+    for freq in (114, 124, 136.3, 155.56, 205, 331.64):
+        engine = Engine(Settings(), Profile())
+        signal = 0.15 * np.sin(2 * np.pi * freq * t) * np.exp(-0.25 * t)
+        for i in range(0, len(signal), 512):
+            engine.feed(signal[i : i + 512])
+        if freq < 145:
+            assert not engine.events
+            assert engine.diagnostics["below_santur_range_frames"]
+        else:
+            assert len(engine.events) == 1
+            assert abs(cents(engine.events[0].frequency_hz, freq)) < 10

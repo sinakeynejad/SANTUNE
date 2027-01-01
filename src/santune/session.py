@@ -149,6 +149,7 @@ class Session(Thread):
             "settings": self.engine.s.model_dump(),
             "source": str(self.replay or self.device or "default"),
             "overflows": self.overflows,
+            "analysis_counts": dict(self.engine.diagnostics),
             "error": self.error,
         }
         rows = [e.model_dump() for e in self.engine.events]

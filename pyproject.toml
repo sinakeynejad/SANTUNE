@@ -1,0 +1,16 @@
+[project]
+name = "santune"
+version = "0.1.0"
+description = "Intelligent Santur Audio Analysis"
+requires-python = ">=3.12,<3.13"
+dependencies = ["numpy", "scipy", "sounddevice", "PySide6", "pyqtgraph", "pydantic>=2"]
+
+[dependency-groups]
+dev = ["pytest", "ruff", "mypy"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.mypy]
+ignore_missing_imports = true

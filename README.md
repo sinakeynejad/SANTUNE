@@ -21,7 +21,7 @@ uv run python -m santune
 ## Instrument profiles
 Copy `profiles/custom.json` to a private file and enter measured pitches. The examples in `profiles/illustrative.json` demonstrate the format and deliberately include overlapping regions. Use `profiles/generic.json` for equal-tempered chromatic mapping. The validated schema lives in `src/santune/models.py`.
 
-Each target has a unique ID, Western note spelling, Persian label, octave and frequency in Hz. Optional fields identify the accidental, bridge and region. Region identifiers are `yellow`, `white`, `behind` and `unknown`. Target frequencies are absolute. The reference setting changes A4 in generic mode. A custom profile displays the nearest configured note, even when far away. Check the cents value. Only targets within 35 cents contribute region candidates.
+Each target has a unique ID, Western note spelling, Persian label, octave and frequency in Hz. Optional fields identify the accidental, bridge and region. Region identifiers are `yellow`, `white`, `behind` and `unknown`. Target frequencies are absolute. The reference setting changes A4 in generic mode. Outside the 35-cent matching range the display falls back to generic solfege. Generic mode estimates Mi and Fa koron using Koron cents (default 50). Mi natural and Fa flat share a frequency in equal temperament. Enter separate measured targets for each bridge and octave to capture your actual tuning. Only targets within 35 cents contribute region candidates.
 
 ## Calibration and physical evaluation
 1. Select a profile with measured, region-labeled targets. Record in a quiet room and keep microphone position and gain fixed within a session.
@@ -42,7 +42,9 @@ uv run mypy src
 uv run python scripts/benchmark.py
 ```
 
-On Windows with Python 3.12.10, the 12-second synthetic benchmark found 24 of 24 repeated attacks and quantized all 23 measured intervals correctly. Across 12 harmonic signals, median absolute pitch error was 0.04 cents and maximum error was 1.21 cents. Maximum onset error was 9.3 ms. Median provisional detection required 64 ms of input. Processing took 0.104 seconds wall time and 0.094 seconds CPU. The simulated callback peaked at 0.325 ms across 1,000 calls with immediate draining and no overruns. These figures exclude microphone, driver and GUI latency.
+On Windows with Python 3.12.10, the 12-second synthetic benchmark found 24 of 24 repeated attacks and quantized all 23 measured intervals correctly. Across 12 harmonic signals, median absolute pitch error was 0.04 cents and maximum error was 1.21 cents. Maximum onset error was 9.3 ms. Median provisional detection required 85.3 ms of input. Processing took 0.110 seconds wall time and 0.109 seconds CPU. The simulated callback peaked at 0.017 ms across 1,000 calls with immediate draining and no overruns. These figures exclude microphone, driver and GUI latency.
+
+The Santur filter defaults to requiring an early peak followed by decay and stable pitch. This can reject soft or rapidly repeated strikes. Turn it off for sustained tones. Speech with a stable pitch and a similar envelope can still pass.
 
 ## Limitations
 Pitch tracking assumes one dominant played note. The pitch confidence measures YIN periodicity. Region scores measure tuning proximity or separation between templates. Neither is a calibrated probability. Acoustic duration estimates the active signal envelope and can include sympathetic resonance. Rhythm derives from attack spacing and assumes a quarter-note pulse. Dotted values, ties, rests and meter inference are outside this release. Experimental tempo estimation uses recent intervals and can misread subdivisions. The staff is a rolling pitch and rhythm display. WAV replay currently loads the file into memory. Rhythm and region behavior on a physical Santur require the evaluation above.

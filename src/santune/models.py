@@ -15,6 +15,8 @@ class Settings(Model):
     block: int = Field(512, ge=128, le=4096)
     gain: float = Field(1, gt=0, le=16)
     floor: float = Field(0.008, gt=0, lt=1)
+    santur_filter: bool = True
+    koron_cents: float = Field(50, ge=20, le=80)
     auto_sensitivity: bool = True
     low: float = Field(65, ge=40)
     high: float = Field(2000, le=5000)
@@ -65,13 +67,51 @@ def cents(measured, reference):
     return 1200 * log2(measured / reference)
 
 
-def match(hz, profile, reference):
+def solfege(name, octave, accidental=""):
+    base = dict(
+        zip("CDEFGAB", ("Do", "Re", "Mi", "Fa", "Sol", "La", "Si"), strict=True)
+    ).get(name[:1])
+    if not base or name[1:] not in ("", "b", "#", "♯", "♭"):
+        return f"{name} {octave}"
+    mark = (accidental or name[1:]).lower()
+    mark = {"♯": "sharp", "#": "sharp", "b": "flat", "♭": "flat"}.get(mark, mark)
+    label = f"{base} {mark} {octave}" if mark else f"{base} {octave}"
+    if name == "E" and not mark:
+        return f"{label} / Fa flat {octave}"
+    return label
+
+
+def match(hz, profile, reference, koron_cents=50):
     if profile.targets:
         target = min(profile.targets, key=lambda t: abs(cents(hz, t.hz)))
         nearby = [t for t in profile.targets if abs(cents(hz, t.hz)) <= 35]
         regions = sorted({t.region for t in nearby})
-        return target, regions
+        if nearby:
+            return target, regions
+        # Sparse profiles must not force unrelated pitches onto their nearest bridge.
     midi = round(69 + cents(hz, reference) / 100)
+    for degree, letter, fa in ((4, "E", "می"), (5, "F", "فا")):
+        natural = midi + ((degree - midi + 6) % 12 - 6)
+        natural_hz = reference * 2 ** ((natural - 69) / 12)
+        offset = cents(hz, natural_hz)
+        if abs(offset + koron_cents) < min(abs(offset), abs(offset + 100)):
+            return Target(
+                id=f"{natural}-koron",
+                name=letter,
+                persian=fa + " کرن",
+                octave=natural // 12 - 1,
+                hz=natural_hz * 2 ** (-koron_cents / 1200),
+                accidental="koron",
+            ), []
+    if midi % 12 == 3:
+        return Target(
+            id=str(midi),
+            name="E",
+            octave=midi // 12 - 1,
+            persian="می بمل",
+            accidental="flat",
+            hz=reference * 2 ** ((midi - 69) / 12),
+        ), []
     name = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"][midi % 12]
     persian = [
         "دو",
@@ -98,6 +138,7 @@ def match(hz, profile, reference):
 
 
 class Event(Model):
+    solfege_label: str = ""
     event_id: int
     onset_seconds: float
     frequency_hz: float

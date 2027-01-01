@@ -3,6 +3,7 @@ from collections import deque
 import numpy as np
 from scipy.signal import correlate
 
+from .calibration import classify
 from .models import Event, Profile, Settings, cents, match
 
 RHYTHMS = (
@@ -85,7 +86,9 @@ class Engine:
         self.tail = np.empty(0)
         self.pitches: deque = deque(maxlen=settings.stable_frames)
         self.intervals: deque = deque(maxlen=8)
+        self.takes: list = []
         self.last_sound = 0
+        self.previous_end = 0
         self.previous_spectrum = None
         self.fluxes: deque = deque(maxlen=24)
 
@@ -145,6 +148,7 @@ class Engine:
             and transient
             and self.clock - self.last_attack >= s.rate * s.refractory_ms / 1000
         ):
+            self.previous_end = self.last_sound
             self.attack = self.last_attack = self.clock
             self.tail = np.empty(0)
             self.pitches.clear()
@@ -173,9 +177,14 @@ class Engine:
         target, regions = match(hz, self.profile, s.reference)
         if self.events and self.events[-1].event_status == "provisional":
             end = self.last_sound
-            self.last_sound = min(end, self.attack)
+            self.last_sound = min(self.previous_end, self.attack)
             self.finalize(self.attack)
             self.last_sound = end
+        prediction = None
+        if len(regions) > 1 and self.takes:
+            prediction = classify(
+                self.takes, hz, regions, features(self.tail, s.rate, hz)["harmonics"]
+            )
         self.events.append(
             Event(
                 event_id=len(self.events) + 1,
@@ -188,7 +197,16 @@ class Engine:
                 accidental=target.accidental,
                 cents_deviation=cents(hz, target.hz),
                 pitch_confidence=float(np.mean([p[1] for p in self.pitches])),
-                string_region=regions[0]
+                string_region_confidence=prediction[1]
+                if prediction
+                else (
+                    max(0.0, 1 - abs(cents(hz, target.hz)) / 35)
+                    if len(regions) == 1
+                    else None
+                ),
+                string_region=prediction[0]
+                if prediction
+                else regions[0]
                 if len(regions) == 1
                 else "ambiguous"
                 if regions

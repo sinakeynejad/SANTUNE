@@ -1,0 +1,9 @@
+{
+  "name": "Illustrative Santur · example targets only",
+  "instrument": "Santur", "bridges": 9, "tuning": "Example measured frequencies",
+  "targets": [
+    {"id":"y1","name":"E","persian":"می کرن","octave":4,"accidental":"koron","hz":321,"region":"yellow","bridge":"1"},
+    {"id":"w1","name":"A","persian":"لا","octave":4,"hz":440,"region":"white","bridge":"1"},
+    {"id":"b1","name":"A","persian":"لا","octave":4,"hz":440,"region":"behind","bridge":"1"}
+  ]
+}

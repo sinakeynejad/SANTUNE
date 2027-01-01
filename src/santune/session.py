@@ -14,6 +14,7 @@ import sounddevice as sd
 from scipy.io import wavfile
 
 from .analysis import Engine
+from .calibration import load_takes
 from .models import Event, Settings
 
 
@@ -43,6 +44,7 @@ class Session(Thread):
         super().__init__()
         self.engine = Engine(settings, profile)
         self.device, self.replay, self.record = device, replay, record
+        self.cal_folder = None
         self.stop_requested = Flag()
         self.queue: Queue = Queue(maxsize=32)
         self.overflows = 0
@@ -87,6 +89,8 @@ class Session(Thread):
                         self.engine.profile,
                     )
                     s = self.engine.s
+                if self.cal_folder:
+                    self.engine.takes = load_takes(self.cal_folder, self.engine.profile)
                 writer = None
                 if self.record:
                     writer = stack.enter_context(wave.open(str(self.record), "wb"))

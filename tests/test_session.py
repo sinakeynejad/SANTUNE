@@ -12,7 +12,12 @@ def test_replay_exports_and_record(tmp_path):
     wav = tmp_path / "input.wav"
     x = (30000 * np.sin(2 * np.pi * 440 * np.arange(10000) / 48000)).astype(np.int16)
     wavfile.write(wav, 48000, x)
-    session = Session(Settings(), Profile(), replay=wav, record=tmp_path / "copy.wav")
+    session = Session(
+        Settings(santur_filter=False),
+        Profile(),
+        replay=wav,
+        record=tmp_path / "copy.wav",
+    )
     session.start()
     session.join(5)
     assert not session.is_alive() and not session.error

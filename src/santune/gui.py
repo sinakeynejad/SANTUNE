@@ -10,7 +10,7 @@ from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
 
 from .analysis import RHYTHMS, features
-from .models import Profile, Settings
+from .models import Profile, Settings, solfege
 from .session import Session, inputs, wav_blocks
 
 
@@ -192,7 +192,10 @@ class Window(W.QMainWindow):
         self.profile_label.setText(self.profile.name)
         self.target.clear()
         for t in self.profile.targets:
-            self.target.addItem(f"{t.name}{t.octave} · {t.region} · {t.bridge}", t.id)
+            self.target.addItem(
+                f"{solfege(t.name, t.octave, t.accidental)} · {t.region} · {t.bridge}",
+                t.id,
+            )
 
     def load_profile(self):
         path = W.QFileDialog.getOpenFileName(
@@ -296,7 +299,7 @@ class Window(W.QMainWindow):
                 ),
                 encoding="utf-8",
             )
-            self.cal_result = f"{target.name}{target.octave} · {target.region} · {path.name} · {len(measurements)} frames"
+            self.cal_result = f"{solfege(target.name, target.octave, target.accidental)} · {target.region} · {path.name} · {len(measurements)} frames"
         except (OSError, ValueError) as exc:
             self.cal_result = str(exc)
 
@@ -357,10 +360,12 @@ class Window(W.QMainWindow):
                         "Below detection threshold · Move closer or increase Gain in Settings"
                     )
                 else:
-                    self.details.setText("Signal received · Waiting for a stable pitch")
+                    self.details.setText(
+                        "Signal received · Waiting for a clear strike and stable pitch"
+                    )
             return
         e = events[count - 1]
-        self.note.setText(f"{e.note}{e.octave}   {e.persian_note_name}")
+        self.note.setText(f"{e.solfege_label}   {e.persian_note_name}")
         self.details.setText(
             f"{e.frequency_hz:.1f} Hz   ·   Target {e.reference_hz:.1f} Hz   ·   {e.cents_deviation:+.1f} cents   ·   {e.string_region}   ·   {e.tempo_bpm:.0f} BPM"
         )
@@ -369,7 +374,7 @@ class Window(W.QMainWindow):
             ev = events[i]
             values = [
                 f"{ev.onset_seconds:.3f}",
-                f"{ev.note}{ev.octave}",
+                ev.solfege_label,
                 f"{ev.frequency_hz:.1f}",
                 ev.quantized_rhythm or "—",
                 f"{ev.inter_onset_interval_ms:.0f}"

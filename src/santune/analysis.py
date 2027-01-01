@@ -4,7 +4,7 @@ import numpy as np
 from scipy.signal import correlate
 
 from .calibration import classify
-from .models import Event, Profile, Settings, cents, match
+from .models import Event, Profile, Settings, cents, match, solfege
 
 RHYTHMS = (
     "Whole / گرد",
@@ -42,6 +42,10 @@ def yin(frame, rate, low, high):
     if not len(dips):
         return None
     k = dips[0]
+    # Prefer a double period only when it resolves a strong octave mismatch.
+    doubles = dips[np.abs(dips - 2 * k) <= 2]
+    if len(doubles) and score[k] > 0.055 and score[doubles[0]] < 0.25 * score[k]:
+        k = doubles[0]
     a, b, c = score[k - 1 : k + 2]
     period = k + 0.5 * (a - c) / max(a + c - 2 * b, 1e-15)
     hz = rate / period
@@ -87,7 +91,9 @@ class Engine:
             max(0.046 * settings.rate, 2.4 * settings.rate / settings.low)
         )
         self.tail = np.empty(0)
-        self.pitches: deque = deque(maxlen=settings.stable_frames)
+        self.attack_peak = 0.0
+        self.required = max(settings.stable_frames, 4 if settings.santur_filter else 1)
+        self.pitches: deque = deque(maxlen=self.required)
         self.intervals: deque = deque(maxlen=8)
         self.takes: list = []
         self.last_sound = 0
@@ -156,13 +162,19 @@ class Engine:
         self.fluxes.append(flux)
         if (
             active
-            and (transient or (not self.tracking and self.attack is None))
+            and (
+                transient
+                or (not s.santur_filter and not self.tracking and self.attack is None)
+            )
             and self.clock - self.last_attack >= s.rate * s.refractory_ms / 1000
         ):
+            self.attack_peak = 0.0
             self.previous_end = self.last_sound
             self.attack = self.last_attack = self.clock
             self.tail = np.empty(0)
             self.pitches.clear()
+        if self.attack is not None and self.clock - self.attack < 0.04 * s.rate:
+            self.attack_peak = max(self.attack_peak, rms)
         if active:
             self.last_sound = self.clock + len(x)
         else:
@@ -173,7 +185,7 @@ class Engine:
         if self.attack is None or len(self.tail) < self.window:
             return
         if self.clock - self.attack > max(
-            0.35 * s.rate, self.window + (s.stable_frames + 1) * s.block
+            0.35 * s.rate, self.window + (self.required + 1) * s.block
         ):
             self.attack = None
             self.tracking = False
@@ -183,12 +195,23 @@ class Engine:
             self.pitches.clear()
             return
         self.pitches.append(pitch)
-        if len(self.pitches) < s.stable_frames:
+        if len(self.pitches) < self.required:
             return
         hz = float(np.median([p[0] for p in self.pitches]))
-        if any(abs(cents(p[0], hz)) > 35 for p in self.pitches):
+        if s.santur_filter:
+            # A hammer strike peaks early, then rings at a stable frequency.
+            if (
+                rms > 0.88 * self.attack_peak
+                or self.clock - self.attack < 0.075 * s.rate
+            ):
+                return
+            if min(p[1] for p in self.pitches) < 0.84:
+                return
+        if any(
+            abs(cents(p[0], hz)) > (12 if s.santur_filter else 35) for p in self.pitches
+        ):
             return
-        target, regions = match(hz, self.profile, s.reference)
+        target, regions = match(hz, self.profile, s.reference, s.koron_cents)
         if self.events and self.events[-1].event_status == "provisional":
             end = self.last_sound
             self.last_sound = min(self.previous_end, self.attack)
@@ -201,6 +224,7 @@ class Engine:
             )
         self.events.append(
             Event(
+                solfege_label=solfege(target.name, target.octave, target.accidental),
                 event_id=len(self.events) + 1,
                 onset_seconds=self.attack / s.rate,
                 frequency_hz=hz,

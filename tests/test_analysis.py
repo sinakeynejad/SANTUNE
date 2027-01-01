@@ -5,6 +5,41 @@ from santune.analysis import Engine, yin
 from santune.models import Profile, Settings, Target, cents, match
 
 
+@pytest.mark.parametrize(
+    "midi,label",
+    [
+        (51, "Mi flat 3"),
+        (51.5, "Mi koron 3"),
+        (63.5, "Mi koron 4"),
+        (64.5, "Fa koron 4"),
+        (65, "Fa 4"),
+        (64, "Mi 4 / Fa flat 4"),
+    ],
+)
+def test_hammer_pitch(midi, label):
+    t = np.arange(14400) / 48000
+    phase = 2 * np.pi * 440 * 2 ** ((midi - 69) / 12) * t
+    x = (
+        0.3
+        * np.exp(-6 * t)
+        * (0.23 * np.sin(phase) + np.sin(2 * phase) + 0.5 * np.sin(3 * phase))
+    )
+    engine = Engine(Settings(), Profile())
+    for i in range(0, len(x), 512):
+        engine.feed(x[i : i + 512])
+    assert [e.solfege_label for e in engine.events] == [label]
+
+
+def test_speech_like_glide():
+    t = np.arange(24000) / 48000
+    phase = 2 * np.pi * (130 * t + 100 * t * t)
+    x = 0.15 * np.sin(2 * np.pi * t) ** 2 * (np.sin(phase) + 0.6 * np.sin(3 * phase))
+    engine = Engine(Settings(), Profile())
+    for i in range(0, len(x), 512):
+        engine.feed(x[i : i + 512])
+    assert not engine.events
+
+
 @pytest.mark.parametrize("freq", [80, 220, 440.7, 988, 1760])
 @pytest.mark.parametrize("amps", [(1, 0, 0), (0.12, 1, 0.5)])
 def test_pitch(freq, amps):
@@ -28,7 +63,7 @@ def test_strikes():
 
 
 def test_quiet_gradual_note_after_noise():
-    engine = Engine(Settings(), Profile())
+    engine = Engine(Settings(santur_filter=False), Profile())
     t = np.arange(48000) / 48000
     noise = np.random.default_rng(11).normal(0, 0.00005, len(t))
     x = noise + 0.003 * np.clip((t - 0.2) / 0.25, 0, 1) * np.sin(2 * np.pi * 440 * t)

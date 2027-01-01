@@ -19,11 +19,27 @@ from .models import Event, Settings
 
 
 def inputs():
+    hosts = sd.query_hostapis()
     return [
-        (i, d["name"])
+        (i, f"{d['name']} · {hosts[d['hostapi']]['name']}")
         for i, d in enumerate(sd.query_devices())
         if d["max_input_channels"]
     ]
+
+
+def input_options(device, settings):
+    if not settings.wasapi_exclusive:
+        return {"channels": 1}
+    info = sd.query_devices(device, "input")
+    if sd.query_hostapis(info["hostapi"])["name"] != "Windows WASAPI":
+        raise ValueError(
+            "Select a Windows WASAPI microphone or turn off WASAPI exclusive."
+        )
+    # Hardware often exposes a stereo endpoint. The callback reads channel one.
+    return {
+        "channels": min(2, info["max_input_channels"]),
+        "extra_settings": sd.WasapiSettings(exclusive=True),
+    }
 
 
 def wav_blocks(path, block):
@@ -52,6 +68,8 @@ class Session(Thread):
         self.received = 0
         self.latest = np.zeros(settings.block)
         self.peak = 0.0
+        self.silent_samples = 0
+        self.longest_silence = 0
         self.error = ""
         self.started = datetime.now(UTC).isoformat()
         self.finished = None
@@ -73,6 +91,11 @@ class Session(Thread):
     def consume(self, x, writer):
         self.latest = x
         self.peak = float(np.max(np.abs(x), initial=0))
+        if self.peak <= 1 / 32768:
+            self.silent_samples += len(x)
+            self.longest_silence = max(self.longest_silence, self.silent_samples)
+        else:
+            self.silent_samples = 0
         self.engine.feed(x)
         if writer:
             writer.writeframesraw((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
@@ -104,7 +127,7 @@ class Session(Thread):
                     stream = stack.enter_context(
                         sd.InputStream(
                             device=self.device,
-                            channels=1,
+                            **input_options(self.device, s),
                             samplerate=s.rate,
                             blocksize=s.block,
                             dtype="float32",
@@ -150,6 +173,7 @@ class Session(Thread):
             "source": str(self.replay or self.device or "default"),
             "overflows": self.overflows,
             "analysis_counts": dict(self.engine.diagnostics),
+            "longest_near_zero_seconds": self.longest_silence / self.engine.s.rate,
             "error": self.error,
         }
         rows = [e.model_dump() for e in self.engine.events]

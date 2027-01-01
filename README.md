@@ -51,3 +51,8 @@ Pitch tracking assumes one dominant played note. The pitch confidence measures Y
 
 
 The Santur filter checks estimated pitches against Santur min hz (145 Hz by default). Lower this setting for deeper tunings. Explicit low profile targets lower the cutoff automatically. Slow attacks can qualify after 105 ms of stable pitch. Higher voices can still trigger events. JSON analysis_counts lists candidate attacks and frame counts for each detection check. To capture audio for troubleshooting, check Save audio (.wav) before Listen, choose a file, then press Stop to finish it.
+
+### When speech is audible but strings disappear
+If the level meter shows near-zero audio during playing, check the input before increasing gain. Turn off microphone audio enhancements and voice noise suppression in Windows or the microphone utility if available. Select the microphone labeled Windows WASAPI and try **WASAPI exclusive** in Settings at 48000 Hz. Close other microphone apps first. Hardware support varies. Disable exclusive mode if opening the stream fails. This mode uses the first input channel. It cannot restore samples already removed by microphone processing.
+
+The Santur filter requires 85 ms of continuous stable tracking below 250 Hz to reject short voiced sounds and pitch glides. This may miss fast low notes. Exported JSON includes the longest near-zero interval in seconds. A quiet room can also trigger this warning.

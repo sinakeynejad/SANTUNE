@@ -19,6 +19,7 @@ class Settings(Model):
     santur_min_hz: float = Field(145, ge=0, le=500)
     koron_cents: float = Field(50, ge=20, le=80)
     auto_sensitivity: bool = True
+    wasapi_exclusive: bool = False
     low: float = Field(65, ge=40)
     high: float = Field(2000, le=5000)
     reference: float = Field(440, ge=400, le=480)

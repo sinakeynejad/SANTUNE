@@ -217,6 +217,11 @@ class Engine:
             return
         hz = float(np.median([p[0] for p in self.pitches]))
         if s.santur_filter:
+            # Short, locally stable portions of speech can look like low notes.
+            # Require a longer continuous pitch track in the vocal register.
+            if hz < 250 and self.clock - self.stable_since < 0.085 * s.rate:
+                self.diagnostics["waiting_for_low_pitch_frames"] += 1
+                return
             # Slow decays and microphone gain control can hide the initial peak.
             steady_ring = self.clock - self.stable_since >= 0.105 * s.rate
             if (
